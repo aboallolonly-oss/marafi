@@ -1,0 +1,163 @@
+<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>مرافي</title><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+*{box-sizing:border-box;font-family:sans-serif}body{margin:0;background:#f7ead9;color:#123d2b}
+header{background:#0d3b2a;color:#fff;padding:14px;text-align:center;font-size:26px;font-weight:bold}
+.card{background:#fff;margin:12px;padding:16px;border-radius:20px;box-shadow:0 2px 10px #0002}
+#auth{max-width:420px;margin:30px auto;padding:28px 22px}
+input,textarea,button{width:100%;padding:13px;margin:6px 0;border-radius:14px;border:1px solid #ddd;font-size:16px}
+button{background:#f97316;color:#fff;border:0;font-weight:bold;cursor:pointer}
+.green{background:#0d3b2a}.link{background:none;color:#0d3b2a}.hide{display:none}
+.pw{position:relative}.pw button{position:absolute;left:4px;top:4px;width:auto;background:none;color:#555;padding:9px}
+nav{position:fixed;bottom:10px;right:10px;left:10px;background:#0d3b2a;border-radius:20px;display:flex}
+nav button{background:none;font-size:14px}main{padding-bottom:80px}
+.row{display:flex;justify-content:space-between;align-items:center}.small{width:auto;padding:8px 14px}
+.tabs{display:flex;gap:8px}.tabs button{background:#eee;color:#123d2b}.tabs button.on{background:#0d3b2a;color:#fff}
+</style></head><body>
+<header>🌿 مرافي</header><main>
+<section id="auth" class="card">
+<h2 id="title" style="text-align:center">تسجيل الدخول</h2>
+<div id="authBox">
+<input id="name" class="hide" placeholder="الاسم الكامل">
+<input id="ident" placeholder="رقم الهاتف أو الإيميل">
+<div class="pw"><input id="pass" type="password" placeholder="كلمة المرور">
+<button type="button" onclick="toggle('pass',this)">👁️ إظهار</button></div>
+<div class="pw hide" id="pass2box"><input id="pass2" type="password" placeholder="تأكيد كلمة المرور">
+<button type="button" onclick="toggle('pass2',this)">👁️ إظهار</button></div>
+<button id="mainBtn" onclick="login()">دخول</button>
+<button class="link" id="switchBtn" onclick="switchMode()">إنشاء حساب</button>
+<button class="link" onclick="openRecover()">نسيت كلمة السر؟</button>
+</div>
+<div id="recoverBox" class="hide">
+<div class="tabs">
+<button id="tabEmail" class="on" onclick="recTab('email')">بالإيميل</button>
+<button id="tabPhone" onclick="recTab('phone')">برقم الهاتف</button>
+</div>
+<input id="recIdent" placeholder="اكتب إيميلك">
+<button onclick="sendRecover()">إرسال</button>
+<div id="otpBox" class="hide">
+<input id="otp" inputmode="numeric" placeholder="كود التأكيد الوصلك">
+<div class="pw"><input id="newPass" type="password" placeholder="كلمة المرور الجديدة">
+<button type="button" onclick="toggle('newPass',this)">👁️ إظهار</button></div>
+<div class="pw"><input id="newPass2" type="password" placeholder="تأكيد كلمة المرور">
+<button type="button" onclick="toggle('newPass2',this)">👁️ إظهار</button></div>
+<button class="green" onclick="confirmRecover()">تغيير كلمة السر</button>
+</div>
+<button class="link" onclick="closeRecover()">رجوع لتسجيل الدخول</button>
+</div>
+<div id="newPassBox" class="hide">
+<div class="pw"><input id="linkPass" type="password" placeholder="كلمة المرور الجديدة">
+<button type="button" onclick="toggle('linkPass',this)">👁️ إظهار</button></div>
+<div class="pw"><input id="linkPass2" type="password" placeholder="تأكيد كلمة المرور">
+<button type="button" onclick="toggle('linkPass2',this)">👁️ إظهار</button></div>
+<button class="green" onclick="saveLinkPass()">حفظ كلمة السر</button>
+</div>
+<p id="msg" style="color:red;text-align:center"></p>
+</section>
+<section id="home" class="hide">
+<div class="card"><textarea id="post" maxlength="1000" placeholder="شنو في بالك؟"></textarea>
+<button onclick="addPost()">نشر</button></div><div id="feed"></div></section>
+<section id="people" class="hide"><div id="users"></div></section>
+<section id="profile" class="hide"><div class="card">
+<h2 id="myname"></h2><p id="myident"></p>
+<label><input type="checkbox" id="priv" style="width:auto" onchange="setPriv()"> حساب خاص 🔒</label>
+<button class="green" onclick="logout()">تسجيل خروج</button></div></section>
+</main>
+<nav id="nav" class="hide">
+<button onclick="show('home')">🏠 الرئيسية</button>
+<button onclick="show('people');loadUsers()">👥 الأصدقاء</button>
+<button onclick="show('profile')">👤 بروفايل</button></nav>
+<script>
+const db=supabase.createClient("https://mymrmkpmsentnropqpkp.supabase.co","sb_publishable_fKgNLcwqOukhsryIwkvKlw_coYewSnn");
+const $=id=>document.getElementById(id);
+let me=null,mode="login",recMode="email";
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const isEmail=v=>/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim());
+const cleanPhone=v=>{v=v.replace(/[\s-]/g,"");if(v.startsWith("00"))v="+"+v.slice(2);if(v.startsWith("0"))v="+249"+v.slice(1);return v};
+const validPhone=v=>/^\+\d{9,15}$/.test(cleanPhone(v));
+function say(t,ok){$("msg").textContent=t;$("msg").style.color=ok?"green":"red"}
+function toggle(id,btn){let i=$(id);i.type=i.type=="password"?"text":"password";btn.textContent=i.type=="password"?"👁️ إظهار":"🙈 إخفاء"}
+function switchMode(){mode=mode=="login"?"signup":"login";let s=mode=="signup";
+$("title").textContent=s?"إنشاء حساب":"تسجيل الدخول";$("mainBtn").textContent=s?"إنشاء حساب":"دخول";
+$("switchBtn").textContent=s?"تسجيل الدخول":"إنشاء حساب";
+$("name").classList.toggle("hide",!s);$("pass2box").classList.toggle("hide",!s);
+$("mainBtn").onclick=s?signup:login;say("")}
+function cred(v){return isEmail(v)?{email:v.trim().toLowerCase()}:{phone:cleanPhone(v)}}
+async function signup(){say("");
+if($("name").value.trim().length<2)return say("اكتب اسمك");
+if(!isEmail($("ident").value)&&!validPhone($("ident").value))return say("التلفون أو الإيميل غلط");
+if($("pass").value.length<8)return say("كلمة السر 8 حروف على الأقل");
+if($("pass").value!==$("pass2").value)return say("كلمتين السر ما متطابقات");
+let {data,error}=await db.auth.signUp({...cred($("ident").value),password:$("pass").value,
+options:{data:{full_name:$("name").value.trim()}}});
+if(error)return say(error.message.includes("already")?"الحساب ده موجود، سجل دخول":"حصل خطأ، جرب تاني");
+if(!data.session)return say("اتعمل الحساب ✅ أكد حسابك من الرسالة الوصلتك، وبعدها سجل دخول",true);
+me=data.user;await ensureProfile();enter()}
+async function login(){say("");
+if(!isEmail($("ident").value)&&!validPhone($("ident").value))return say("التلفون أو الإيميل غلط");
+let {data,error}=await db.auth.signInWithPassword({...cred($("ident").value),password:$("pass").value});
+if(error)return say("غلط في البيانات أو كلمة السر");
+me=data.user;await ensureProfile();enter()}
+async function ensureProfile(){
+let {data}=await db.from("profiles").select("id").eq("id",me.id).maybeSingle();
+if(data)return;
+await db.from("profiles").insert({id:me.id,
+username:(me.email||me.phone||me.id).split("@")[0],
+full_name:me.user_metadata?.full_name||"مستخدم",phone:me.phone||null})}
+function enter(){$("auth").classList.add("hide");$("nav").classList.remove("hide");show("home");loadFeed();loadMe()}
+function openRecover(){$("authBox").classList.add("hide");$("recoverBox").classList.remove("hide");
+$("title").textContent="استعادة كلمة السر";say("")}
+function closeRecover(){$("recoverBox").classList.add("hide");$("authBox").classList.remove("hide");
+$("title").textContent=mode=="signup"?"إنشاء حساب":"تسجيل الدخول";say("")}
+function recTab(m){recMode=m;$("tabEmail").classList.toggle("on",m=="email");
+$("tabPhone").classList.toggle("on",m=="phone");$("otpBox").classList.add("hide");
+$("recIdent").placeholder=m=="email"?"اكتب إيميلك":"اكتب رقم هاتفك";say("")}
+async function sendRecover(){say("");let v=$("recIdent").value.trim();
+if(recMode=="email"){
+if(!isEmail(v))return say("اكتب إيميل صحيح");
+let {error}=await db.auth.resetPasswordForEmail(v.toLowerCase(),{redirectTo:location.href});
+say(error?"حصل خطأ، اتأكد من الإيميل":"رسلنا ليك رابط تغيير كلمة السر في إيميلك ✅",!error);
+}else{
+if(!validPhone(v))return say("اكتب رقم صحيح، مثال 0912345678");
+let {error}=await db.auth.signInWithOtp({phone:cleanPhone(v),options:{shouldCreateUser:false}});
+if(error)return say("ما قدرنا نرسل الكود، اتأكد من الرقم");
+$("otpBox").classList.remove("hide");say("رسلنا ليك كود التأكيد في رقمك ✅",true)}}
+async function confirmRecover(){
+if($("newPass").value.length<8)return say("كلمة السر 8 حروف على الأقل");
+if($("newPass").value!==$("newPass2").value)return say("كلمتين السر ما متطابقات");
+let {error}=await db.auth.verifyOtp({phone:cleanPhone($("recIdent").value),
+token:$("otp").value.trim(),type:"sms"});
+if(error)return say("الكود غلط أو انتهى");
+let {error:e2}=await db.auth.updateUser({password:$("newPass").value});
+if(e2)return say("حصل خطأ، جرب تاني");
+await db.auth.signOut();closeRecover();say("اتغيرت كلمة السر ✅ سجل دخول هسي",true)}
+async function saveLinkPass(){
+if($("linkPass").value.length<8)return say("كلمة السر 8 حروف على الأقل");
+if($("linkPass").value!==$("linkPass2").value)return say("كلمتين السر ما متطابقات");
+let {error}=await db.auth.updateUser({password:$("linkPass").value});
+if(error)return say("حصل خطأ، جرب تاني");
+await db.auth.signOut();history.replaceState(null,"",location.pathname);
+$("newPassBox").classList.add("hide");$("authBox").classList.remove("hide");
+$("title").textContent="تسجيل الدخول";say("اتغيرت كلمة السر ✅ سجل دخول هسي",true)}
+db.auth.onAuthStateChange(e=>{if(e=="PASSWORD_RECOVERY"){
+$("authBox").classList.add("hide");$("recoverBox").classList.add("hide");
+$("newPassBox").classList.remove("hide");$("title").textContent="كلمة سر جديدة"}});
+async function loadMe(){let {data}=await db.from("profiles").select("*").eq("id",me.id).single();
+if(data){$("myname").textContent=data.full_name;$("myident").textContent=data.phone||me.email;$("priv").checked=data.is_private}}
+async function setPriv(){await db.from("profiles").update({is_private:$("priv").checked}).eq("id",me.id);alert("اتحفظت الخصوصية ✅")}
+async function addPost(){let t=$("post").value.trim();if(!t)return;
+await db.from("posts").insert({user_id:me.id,content:t});$("post").value="";loadFeed()}
+async function loadFeed(){let {data}=await db.from("posts").select("*,profiles(full_name)").order("created_at",{ascending:false}).limit(50);
+$("feed").innerHTML=(data||[]).map(x=>`<div class="card"><b>${esc(x.profiles?.full_name||"مستخدم")}</b><p>${esc(x.content)}</p></div>`).join("")||"<div class='card'>لسه مافي بوستات</div>"}
+async function loadUsers(){let {data}=await db.from("profiles").select("*").neq("id",me.id).limit(100);
+$("users").innerHTML=(data||[]).map(u=>`<div class="card row"><b>${esc(u.full_name)} ${u.is_private?"🔒":""}</b>
+<span><button class="small" onclick="follow('${u.id}')">متابعة</button>
+<button class="small green" onclick="friendReq('${u.id}')">طلب صداقة</button></span></div>`).join("")||"<div class='card'>لسه مافي ناس</div>"}
+async function follow(id){let {error}=await db.from("follows").insert({follower_id:me.id,following_id:id});
+alert(error?"انت متابعو أصلاً":"بقيت متابعو ✅")}
+async function friendReq(id){let {error}=await db.from("friendships").insert({sender_id:me.id,receiver_id:id});
+alert(error?"حصل خطأ":"اترسل طلب الصداقة ✅")}
+function show(id){["home","people","profile"].forEach(x=>$(x).classList.toggle("hide",x!=id))}
+async function logout(){await db.auth.signOut();location.reload()}
+</script></body></html>
